@@ -250,7 +250,7 @@ def _build_skg_if_response(product_data: Dict[str, Any], base_url: str = "https:
     }
 
 @router.get("/products/{id:nonempty_path}", tags=["Product"])
-def get_product(id: str = Path(..., description="Product identifier (local ID or full URI)"), request: Request = None):
+def get_product(request: Request, id: str = Path(..., description="Product identifier (local ID or full URI)")):
     """Retrieve a single product by identifier.
 
     Returns a JSON-LD document following the [SKG-IF](https://skg-if.github.io/interoperability-framework/)
@@ -287,13 +287,9 @@ def get_product(id: str = Path(..., description="Product identifier (local ID or
             # GraphDB returns only prefix declarations when the CONSTRUCT matches nothing
             return JSONResponse(status_code=404, content={"detail": "Product not found"})
 
-        # Build response with SKG-IF contexts -- compute base_url from request if available
-        if request is not None:
-            base_url = str(request.base_url).rstrip("/")
-            response = _build_skg_if_response(product_data, base_url=f"{base_url}/")
-        else:
-            response = _build_skg_if_response(product_data)
-
+        base_url = str(request.base_url).rstrip("/")
+        response = _build_skg_if_response(product_data, base_url=f"{base_url}/")
+        response["meta"] = {"api_items": commons.build_api_items(base_url, [product_data])}
         return JSONResponse(content=response, media_type="application/ld+json")
     except Exception as exc:
         logging.exception("Failed to convert triplestore response to JSON-LD")
@@ -617,6 +613,7 @@ def get_products(
         "meta": {
             "local_identifier": current_url,
             "entity_type": "search_result_page",
+            "api_items": commons.build_api_items(base_url, products),
             "part_of": {
                 "local_identifier": search_url,
                 "entity_type": "search_result",

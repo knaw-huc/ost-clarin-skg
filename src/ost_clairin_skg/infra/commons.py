@@ -4,7 +4,7 @@ import rdflib
 import re
 from dynaconf import Dynaconf
 from typing import Any, List, Optional, Dict
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from starlette.convertors import PathConvertor, register_url_convertor
 
 
@@ -346,6 +346,57 @@ def build_topics_sparql(limit: int = 10, offset: int = 0, filter_clause: str | N
     return _build_page_sparql("sparql_topics_path", limit, offset, filter_clause)
 
 # --- Response building helpers
+ENTITY_API_PATHS = {
+    "product": "products",
+    "person": "persons",
+    "organisation": "organisations",
+    "grant": "grants",
+    "venue": "venues",
+    "topic": "topics",
+    "datasource": "datasources",
+    "srv_service": "services",
+}
+
+
+def build_api_items(base_url: str, entities: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Map returned entities, including nested entities, to their API detail URLs."""
+    items: List[Dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def visit(value: Any) -> None:
+        if isinstance(value, list):
+            for item in value:
+                visit(item)
+        elif isinstance(value, dict):
+            identifier = value.get("local_identifier")
+            entity_type = value.get("entity_type")
+            collection = ENTITY_API_PATHS.get(entity_type) if isinstance(entity_type, str) else None
+            if (
+                collection
+                and isinstance(identifier, str)
+                and identifier
+                and (entity_type, identifier) not in seen
+            ):
+                seen.add((entity_type, identifier))
+                encoded_id = quote(identifier, safe="")
+                if encoded_id in {".", ".."}:
+                    encoded_id = encoded_id.replace(".", "%2E")
+                items.append({
+                    "local_identifier": identifier,
+                    "urls": [{
+                        "entity_type": "link",
+                        "rel": "self",
+                        "href": f"{base_url.rstrip('/')}{API_PREFIX}/{collection}/{encoded_id}",
+                        "media_type": "application/ld+json",
+                    }],
+                })
+            for child in value.values():
+                visit(child)
+
+    visit(entities)
+    return items
+
+
 def build_context(base_url: str, contexts: Optional[List[str]] = None) -> List[Any]:
     return [ SKG_IF_CONTEXT_ONTOLOGY, SKG_IF_CONTEXT_API, {"@base": f"{base_url}/"}, ] + (contexts or [])
 

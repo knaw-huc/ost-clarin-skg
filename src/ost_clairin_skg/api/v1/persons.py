@@ -157,6 +157,7 @@ def get_persons(
         "meta": {
             "local_identifier": commons.build_page_url(page, page_size, filter, search_url),
             "entity_type": "search_result_page",
+            "api_items": commons.build_api_items(base_url, persons),
             "part_of": {
                 "local_identifier": commons.build_page_url(None, page_size, filter, search_url),
                 "entity_type": "search_result",
@@ -214,6 +215,10 @@ def get_person(
 
     base_url = str(request.base_url).rstrip("/")
     return JSONResponse(
-        content={"@context": _build_context(base_url), "@graph": [person]},
+        content={
+            "@context": _build_context(base_url),
+            "meta": {"api_items": commons.build_api_items(base_url, [person])},
+            "@graph": [person],
+        },
         media_type="application/ld+json",
     )

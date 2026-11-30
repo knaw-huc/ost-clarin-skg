@@ -201,6 +201,7 @@ def get_venues(
         "meta": {
             "local_identifier": commons.build_page_url(page, page_size, filter, search_url),
             "entity_type": "search_result_page",
+            "api_items": commons.build_api_items(base_url, venues),
             "part_of": {
                 "local_identifier": commons.build_page_url(None, page_size, filter, search_url),
                 "entity_type": "search_result",
@@ -258,6 +259,10 @@ def get_venue(
 
     base_url = str(request.base_url).rstrip("/")
     return JSONResponse(
-        content={"@context": _build_context(base_url), "@graph": [venue]},
+        content={
+            "@context": _build_context(base_url),
+            "meta": {"api_items": commons.build_api_items(base_url, [venue])},
+            "@graph": [venue],
+        },
         media_type="application/ld+json",
     )
