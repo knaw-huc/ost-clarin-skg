@@ -154,6 +154,7 @@ def get_organisations(
         "meta": {
             "local_identifier": commons.build_page_url(page, page_size, filter, search_url),
             "entity_type": "search_result_page",
+            "api_items": commons.build_api_items(base_url, organisations),
             "part_of": {
                 "local_identifier": commons.build_page_url(page, page_size, filter, search_url),
                 "entity_type": "search_result",
@@ -172,7 +173,7 @@ def get_organisations(
     return JSONResponse(content=response, media_type="application/ld+json")
 
 
-@router.get("/organisations/{local_identifier:path}", tags=["Organisation"])
+@router.get("/organisations/{local_identifier:nonempty_path}", tags=["Organisation"])
 def get_organisation(
     request: Request,
     local_identifier: str = Path(..., description="The local identifier of the organisation"),
@@ -211,6 +212,10 @@ def get_organisation(
 
     base_url = str(request.base_url).rstrip("/")
     return JSONResponse(
-        content={"@context": _build_context(base_url), "@graph": [organisation]},
+        content={
+            "@context": _build_context(base_url),
+            "meta": {"api_items": commons.build_api_items(base_url, [organisation])},
+            "@graph": [organisation],
+        },
         media_type="application/ld+json",
     )

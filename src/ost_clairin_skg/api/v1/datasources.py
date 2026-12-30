@@ -182,6 +182,7 @@ def get_datasources(
         "meta": {
             "local_identifier": commons.build_page_url(page, page_size, filter, search_url),
             "entity_type": "search_result_page",
+            "api_items": commons.build_api_items(base_url, datasources),
             "part_of": {
                 "local_identifier": commons.build_page_url(None, page_size, filter, search_url),
                 "entity_type": "search_result",
@@ -200,7 +201,7 @@ def get_datasources(
     return JSONResponse(content=response, media_type="application/ld+json")
 
 
-@router.get("/datasources/{local_identifier:path}", tags=["Datasource"])
+@router.get("/datasources/{local_identifier:nonempty_path}", tags=["Datasource"])
 def get_datasource(
     request: Request,
     local_identifier: str = Path(..., description="The local identifier of the datasource"),
@@ -239,6 +240,10 @@ def get_datasource(
 
     base_url = str(request.base_url).rstrip("/")
     return JSONResponse(
-        content={"@context": commons.build_context(base_url), "@graph": [datasource]},
+        content={
+            "@context": commons.build_context(base_url),
+            "meta": {"api_items": commons.build_api_items(base_url, [datasource])},
+            "@graph": [datasource],
+        },
         media_type="application/ld+json",
     )

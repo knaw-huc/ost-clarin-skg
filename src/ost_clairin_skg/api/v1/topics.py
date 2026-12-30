@@ -154,6 +154,7 @@ def get_topics(
         "meta": {
             "local_identifier": commons.build_page_url(page, page_size, filter, search_url),
             "entity_type": "search_result_page",
+            "api_items": commons.build_api_items(base_url, topics),
             "part_of": {
                 "local_identifier": commons.build_page_url(page, page_size, filter, search_url),
                 "entity_type": "search_result",
@@ -172,7 +173,7 @@ def get_topics(
     return JSONResponse(content=response, media_type="application/ld+json")
 
 
-@router.get("/topics/{local_identifier:path}", tags=["Topic"])
+@router.get("/topics/{local_identifier:nonempty_path}", tags=["Topic"])
 def get_topic(
     request: Request,
     local_identifier: str = Path(..., description="The local identifier of the topic"),
@@ -211,6 +212,10 @@ def get_topic(
 
     base_url = str(request.base_url).rstrip("/")
     return JSONResponse(
-        content={"@context": build_context(base_url), "@graph": [topic]},
+        content={
+            "@context": build_context(base_url),
+            "meta": {"api_items": commons.build_api_items(base_url, [topic])},
+            "@graph": [topic],
+        },
         media_type="application/ld+json",
     )

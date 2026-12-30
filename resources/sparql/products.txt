@@ -1,14 +1,14 @@
 PREFIX datacite: <http://purl.org/spar/datacite/>
 PREFIX dc:       <http://purl.org/dc/terms/>
-PREFIX dcterms:       <http://purl.org/dc/terms/>
 PREFIX silvio:   <http://www.essepuntato.it/2010/06/literalreification/>
 PREFIX skos:     <http://www.w3.org/2004/02/skos/core#>
 PREFIX bido:     <http://purl.org/spar/bido/>
 PREFIX fabio:    <http://purl.org/spar/fabio/>
-PREFIX skg: <https://w3id.org/skg-if/ontology/>
+PREFIX skg:      <https://w3id.org/skg-if/ontology/>
 PREFIX frbr:     <http://purl.org/vocab/frbr/core#>
 PREFIX pso:      <http://purl.org/spar/pso/>
 PREFIX dcat:     <http://www.w3.org/ns/dcat#>
+PREFIX pro:      <http://purl.org/spar/pro/>
 PREFIX foaf:     <http://xmlns.com/foaf/0.1/>
 PREFIX rdfs:     <http://www.w3.org/2000/01/rdf-schema#>
 
@@ -16,9 +16,18 @@ CONSTRUCT {
   ?s a fabio:Work , skg:Product , ?ptype ;
      datacite:hasIdentifier ?id ;
      dc:abstract ?a ;
-     dc:title ?t .
+     dc:title ?t ;
+     dc:format ?format ;
+     pro:isRelatedToRoleInTime ?contribution .
   ?id datacite:usesIdentifierScheme ?scheme ;
       silvio:hasLiteralValue ?pid .
+  ?contribution pro:isHeldBy ?person .
+  ?person foaf:givenName ?givenName ;
+          foaf:familyName ?familyName ;
+          foaf:name ?personName ;
+          datacite:hasIdentifier ?personId .
+  ?personId datacite:usesIdentifierScheme ?personScheme ;
+            silvio:hasLiteralValue ?personIdValue .
   ?s bido:holdsBibliometricDataInTime ?bd .
   ?bd a bido:BibliometricDataInTime ;
       bido:withBibliometricData ?topic .
@@ -35,7 +44,10 @@ CONSTRUCT {
      dcat:accessService ?ds .
   ?sit pso:withStatus ?status ;
        rdfs:comment ?sdesc .
-  ?ds foaf:name ?dsname .
+  ?ds foaf:name ?dsname ;
+      datacite:hasIdentifier ?dsid .
+  ?dsid datacite:usesIdentifierScheme ?dsscheme ;
+        silvio:hasLiteralValue ?dspid .
 }
 WHERE {
     # Select one page of distinct works first, so LIMIT/OFFSET count works rather than result rows
@@ -50,12 +62,24 @@ WHERE {
     OPTIONAL { ?s a ?ptype . }
     OPTIONAL { ?s dc:abstract ?a . }
     OPTIONAL { ?s dc:title ?t . }
+    OPTIONAL { ?s dc:format ?format . }
     OPTIONAL {
         ?s datacite:hasIdentifier ?id .
         OPTIONAL { ?id datacite:usesIdentifierScheme ?scheme . }
         OPTIONAL { ?id silvio:hasLiteralValue ?pid . }
     }
-    # Topics: SKG-IF models a product's topic as bido:BibliometricDataInTime pointing to the term
+    OPTIONAL {
+        ?s pro:isRelatedToRoleInTime ?contribution .
+        ?contribution pro:isHeldBy ?person .
+        OPTIONAL { ?person foaf:givenName ?givenName . }
+        OPTIONAL { ?person foaf:familyName ?familyName . }
+        OPTIONAL { ?person foaf:name ?personName . }
+        OPTIONAL {
+            ?person datacite:hasIdentifier ?personId .
+            OPTIONAL { ?personId datacite:usesIdentifierScheme ?personScheme . }
+            OPTIONAL { ?personId silvio:hasLiteralValue ?personIdValue . }
+        }
+    }
     OPTIONAL {
         ?s bido:holdsBibliometricDataInTime ?bd .
         ?bd bido:withBibliometricData ?topic .
@@ -67,14 +91,11 @@ WHERE {
             OPTIONAL { ?tid silvio:hasLiteralValue ?tpid . }
         }
     }
-    # Manifestations: SKG-IF maps them to fabio:Expression via frbr:realization; here access rights,
-    # licence and hosting data source are on the Expression's embodied fabio:Manifestation
     OPTIONAL {
         ?s frbr:realization ?e .
         ?e a fabio:Expression .
         OPTIONAL {
             ?e frbr:embodiment ?m .
-            # Licences that are not IRIs are local codes (PUB, RES, UNSPECIFIED), not licences
             OPTIONAL { ?m dc:license ?lic . FILTER(isIRI(?lic)) }
             OPTIONAL {
                 ?m pso:holdsStatusInTime ?sit .
@@ -84,6 +105,11 @@ WHERE {
             OPTIONAL {
                 ?m dcat:accessService ?ds .
                 OPTIONAL { ?ds foaf:name ?dsname . }
+                OPTIONAL {
+                    ?ds datacite:hasIdentifier ?dsid .
+                    OPTIONAL { ?dsid datacite:usesIdentifierScheme ?dsscheme . }
+                    OPTIONAL { ?dsid silvio:hasLiteralValue ?dspid . }
+                }
             }
         }
     }

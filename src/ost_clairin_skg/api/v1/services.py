@@ -206,6 +206,7 @@ def get_services(
         "meta": {
             "local_identifier": commons.build_page_url(page, page_size, filter, search_url),
             "entity_type": "search_result_page",
+            "api_items": commons.build_api_items(base_url, services),
             "part_of": {
                 "local_identifier": commons.build_page_url(None, page_size, filter, search_url),
                 "entity_type": "search_result",
@@ -224,7 +225,7 @@ def get_services(
     return JSONResponse(content=response, media_type="application/ld+json")
 
 
-@router.get("/services/{local_identifier:path}", tags=["Service"])
+@router.get("/services/{local_identifier:nonempty_path}", tags=["Service"])
 def get_service(
     request: Request,
     local_identifier: str = Path(..., description="The local identifier of the service"),
@@ -263,6 +264,10 @@ def get_service(
 
     base_url = str(request.base_url).rstrip("/")
     return JSONResponse(
-        content={"@context": build_context(base_url), "@graph": [service]},
+        content={
+            "@context": build_context(base_url),
+            "meta": {"api_items": commons.build_api_items(base_url, [service])},
+            "@graph": [service],
+        },
         media_type="application/ld+json",
     )

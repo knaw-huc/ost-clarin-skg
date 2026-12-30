@@ -23,6 +23,28 @@ The SKG-IF Product Endpoint is a new API endpoint that retrieves product informa
 
 ---
 
+### API documentation
+
+- [`/docs`](/docs) is the interactive Swagger UI for the running application.
+  Its generated OpenAPI document is available at [`/openapi.json`](/openapi.json).
+- [`/docs/openapi.yaml`](/docs/openapi.yaml) and
+  [`/docs/openapi.json`](/docs/openapi.json) serve the bundled
+  `resources/skg-if-openapi.yaml` specification, not the generated application
+  schema. [`/docs/openapi`](/docs/openapi) serves JSON when requested with
+  `Accept: application/json`, and YAML otherwise.
+
+Entity collection URLs with a trailing slash redirect to the corresponding
+URL without the trailing slash. Detail URLs require a nonempty identifier and
+continue to accept identifiers containing slashes.
+
+All entity collection and detail responses include `meta.api_items`. Each
+entry associates a returned `local_identifier` with an absolute `self` URL
+for its entity type. Links are also provided for recognized nested entities,
+such as product contributors and hosting data sources. Empty collections
+return an empty `api_items` array.
+
+---
+
 <a name="getting-started"></a>
 ## 🚀 Getting Started (Start Here!)
 
@@ -105,6 +127,26 @@ For contributing and development, consult the source tree under `src/` and the t
   "meta": {
 	"local_identifier": "http://localhost:41012/api/v1/products?page=1",
 	"entity_type": "search_result_page",
+	"api_items": [
+	  {
+		"local_identifier": "http://example.com/product-1",
+		"urls": [{
+		  "entity_type": "link",
+		  "rel": "self",
+		  "href": "http://localhost:41012/api/v1/products/http%3A%2F%2Fexample.com%2Fproduct-1",
+		  "media_type": "application/ld+json"
+		}]
+	  },
+	  {
+		"local_identifier": "http://example.com/product-2",
+		"urls": [{
+		  "entity_type": "link",
+		  "rel": "self",
+		  "href": "http://localhost:41012/api/v1/products/http%3A%2F%2Fexample.com%2Fproduct-2",
+		  "media_type": "application/ld+json"
+		}]
+	  }
+	],
 	"next_page": {
 	  "local_identifier": "http://localhost:41012/api/v1/products?page=2",
 	  "entity_type": "search_result_page"

@@ -85,7 +85,10 @@ def _manifestations(g: rdflib.Graph, subject) -> List[Dict[str, Any]]:
             if licences:
                 manifestation["license"] = licences[0]
 
-            data_sources = sorted(g.objects(embodiment, DCAT.accessService))
+            data_sources = sorted(
+                set(g.objects(embodiment, DCAT.accessService))
+                | set(g.objects(expression, DCAT.accessService))
+            )
             if data_sources:
                 data_source: Dict[str, Any] = {
                     "local_identifier": commons.strip_local_id_prefix(str(data_sources[0])),
@@ -94,10 +97,67 @@ def _manifestations(g: rdflib.Graph, subject) -> List[Dict[str, Any]]:
                 name = g.value(data_sources[0], FOAF.name)
                 if name is not None:
                     data_source["name"] = str(name)
+                identifiers = _rdf_identifiers(g, data_sources[0])
+                if identifiers:
+                    data_source["identifiers"] = identifiers
                 manifestation["biblio"] = {"hosting_data_source": data_source}
         if manifestation:
             manifestations.append(manifestation)
     return manifestations
+
+def _rdf_identifiers(graph: rdflib.Graph, entity: rdflib.term.Node) -> List[Dict[str, str]]:
+    """Extract SKG-IF identifier objects from an RDF entity."""
+    datacite = rdflib.Namespace("http://purl.org/spar/datacite/")
+    silvio = rdflib.Namespace("http://www.essepuntato.it/2010/06/literalreification/")
+
+    identifiers: List[Dict[str, str]] = []
+    for identifier_node in graph.objects(entity, datacite.hasIdentifier):
+        values = list(graph.objects(identifier_node, silvio.hasLiteralValue))
+        if not values:
+            continue
+
+        schemes = list(graph.objects(identifier_node, datacite.usesIdentifierScheme))
+        identifier = {"value": str(values[0])}
+        if schemes:
+            scheme_uri = str(schemes[0])
+            scheme = (
+                scheme_uri.rsplit("#", 1)[-1]
+                if "#" in scheme_uri
+                else scheme_uri.rsplit("/", 1)[-1]
+            )
+            identifier["scheme"] = scheme.lower()
+        identifiers.append(identifier)
+
+    return identifiers
+
+
+def _product_contributions(g: rdflib.Graph, subject) -> List[Dict[str, Any]]:
+    """Return product contributions with embedded PersonLite contributor data."""
+    pro = rdflib.Namespace("http://purl.org/spar/pro/")
+    contributions = []
+    for contribution in sorted(g.objects(subject, pro.isRelatedToRoleInTime)):
+        person = g.value(contribution, pro.isHeldBy)
+        if person is None:
+            continue
+
+        person_lite: Dict[str, Any] = {
+            "local_identifier": commons.strip_local_id_prefix(str(person)),
+            "entity_type": "person",
+        }
+        identifiers = _rdf_identifiers(g, person)
+        if identifiers:
+            person_lite["identifiers"] = identifiers
+        for predicate, field in (
+            (FOAF.givenName, "given_name"),
+            (FOAF.familyName, "family_name"),
+            (FOAF.name, "name"),
+        ):
+            value = g.value(person, predicate)
+            if value is not None:
+                person_lite[field] = str(value)
+        contributions.append({"by": person_lite})
+    return contributions
+
 
 # --- helpers: keep RDF->JSON-LD and context selection here ---
 def rdf_graph_to_product(turtle_data: str, product_id: str) -> Dict[str, Any]:
@@ -166,7 +226,9 @@ def rdf_graph_to_product(turtle_data: str, product_id: str) -> Dict[str, Any]:
     topics = _topics(g, product_subject)
     if topics:
         product["topics"] = topics
-
+    contributions = _product_contributions(g, product_subject)
+    if contributions:
+        product["contributions"] = contributions
     manifestations = _manifestations(g, product_subject)
     if manifestations:
         product["manifestations"] = manifestations
@@ -187,8 +249,8 @@ def _build_skg_if_response(product_data: Dict[str, Any], base_url: str = "https:
         "@graph": [product_data]
     }
 
-@router.get("/products/{id:path}", tags=["Product"])
-def get_product(id: str = Path(..., description="Product identifier (local ID or full URI)"), request: Request = None):
+@router.get("/products/{id:nonempty_path}", tags=["Product"])
+def get_product(request: Request, id: str = Path(..., description="Product identifier (local ID or full URI)")):
     """Retrieve a single product by identifier.
 
     Returns a JSON-LD document following the [SKG-IF](https://skg-if.github.io/interoperability-framework/)
@@ -225,13 +287,9 @@ def get_product(id: str = Path(..., description="Product identifier (local ID or
             # GraphDB returns only prefix declarations when the CONSTRUCT matches nothing
             return JSONResponse(status_code=404, content={"detail": "Product not found"})
 
-        # Build response with SKG-IF contexts -- compute base_url from request if available
-        if request is not None:
-            base_url = str(request.base_url).rstrip("/")
-            response = _build_skg_if_response(product_data, base_url=f"{base_url}/")
-        else:
-            response = _build_skg_if_response(product_data)
-
+        base_url = str(request.base_url).rstrip("/")
+        response = _build_skg_if_response(product_data, base_url=f"{base_url}/")
+        response["meta"] = {"api_items": commons.build_api_items(base_url, [product_data])}
         return JSONResponse(content=response, media_type="application/ld+json")
     except Exception as exc:
         logging.exception("Failed to convert triplestore response to JSON-LD")
@@ -301,7 +359,9 @@ def _rdf_graph_to_products(turtle_data: str) -> List[Dict[str, Any]]:
         topics = _topics(g, product_subject)
         if topics:
             product["topics"] = topics
-
+        contributions = _product_contributions(g, product_subject)
+        if contributions:
+            product["contributions"] = contributions
         manifestations = _manifestations(g, product_subject)
         if manifestations:
             product["manifestations"] = manifestations
@@ -553,6 +613,7 @@ def get_products(
         "meta": {
             "local_identifier": current_url,
             "entity_type": "search_result_page",
+            "api_items": commons.build_api_items(base_url, products),
             "part_of": {
                 "local_identifier": search_url,
                 "entity_type": "search_result",
