@@ -7,6 +7,7 @@ log_format = "%(asctime)s %(levelname)s %(name)s %(threadName)s : %(message)s"
 cors_origins = ["*"]
 #reload_enable = true
 reload_enable = false
+#triplestore = "qlever"     # Default is 'graphdb'
 sparql_product_path = "@format {env[BASE_DIR]}/resources/sparql/product.txt"
 sparql_products_path = "@format {env[BASE_DIR]}/resources/sparql/products.txt"
 sparql_person_path = "@format {env[BASE_DIR]}/resources/sparql/person.txt"
